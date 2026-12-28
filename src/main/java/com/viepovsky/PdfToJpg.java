@@ -6,6 +6,7 @@ import org.apache.pdfbox.rendering.PDFRenderer;
 import javax.imageio.ImageIO;
 import java.awt.image.BufferedImage;
 import java.io.IOException;
+import java.io.OutputStream;
 import java.nio.file.FileAlreadyExistsException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -16,11 +17,11 @@ import java.util.zip.ZipOutputStream;
 
 abstract class PdfToJpg {
 
-    record Result(Path zipPath, int pageCount) {}
+    record Result(Path outputPath, int pageCount) {}
 
     static Result convert(Path pdfPath) throws IOException {
         Path directory = pdfPath.toAbsolutePath().getParent();
-        String name = pdfPath.getFileName().toString().replaceFirst("(?i)\\.pdf$", "");
+        String name = baseName(pdfPath);
         Path tempZip = Files.createTempFile(directory, ".pdf-to-jpg-", ".tmp");
         try {
             int pageCount = createZip(pdfPath, tempZip, name);
@@ -38,23 +39,39 @@ abstract class PdfToJpg {
     private static int createZip(Path pdfPath, Path tempZip, String name) throws IOException {
         try (PDDocument pdfDocument = PDDocument.load(pdfPath.toFile());
              ZipOutputStream zip = new ZipOutputStream(Files.newOutputStream(tempZip))) {
-            int pageCount = pdfDocument.getNumberOfPages();
-            if (pageCount == 0) {
-                throw new IOException("The PDF contains no pages.");
-            }
-
-            PDFRenderer pdfRenderer = new PDFRenderer(pdfDocument);
-            int digits = Math.max(3, Integer.toString(pageCount).length());
+            int pageCount = pageCount(pdfDocument);
+            PDFRenderer renderer = new PDFRenderer(pdfDocument);
             for (int page = 0; page < pageCount; page++) {
-                String jpgName = String.format(Locale.ROOT, "%s-%0" + digits + "d.jpg", name, page + 1);
-                BufferedImage jpgImage = pdfRenderer.renderImageWithDPI(page, 300);
+                String jpgName = pageName(name, page, pageCount);
                 zip.putNextEntry(new ZipEntry(jpgName));
-                if (!ImageIO.write(jpgImage, "jpg", zip)) {
-                    throw new IOException("Could not encode " + jpgName);
-                }
+                writePage(renderer, page, jpgName, zip);
                 zip.closeEntry();
             }
             return pageCount;
+        }
+    }
+
+    static String baseName(Path pdfPath) {
+        return pdfPath.getFileName().toString().replaceFirst("(?i)\\.pdf$", "");
+    }
+
+    static int pageCount(PDDocument document) throws IOException {
+        int count = document.getNumberOfPages();
+        if (count == 0) {
+            throw new IOException("The PDF contains no pages.");
+        }
+        return count;
+    }
+
+    static String pageName(String name, int page, int pageCount) {
+        int digits = Math.max(3, Integer.toString(pageCount).length());
+        return String.format(Locale.ROOT, "%s-%0" + digits + "d.jpg", name, page + 1);
+    }
+
+    static void writePage(PDFRenderer renderer, int page, String jpgName, OutputStream output) throws IOException {
+        BufferedImage image = renderer.renderImageWithDPI(page, 300);
+        if (!ImageIO.write(image, "jpg", output)) {
+            throw new IOException("Could not encode " + jpgName);
         }
     }
 

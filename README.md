@@ -9,8 +9,14 @@ Copy `target/FileConverter-1.0-SNAPSHOT-jar-with-dependencies.jar` anywhere and 
 java -jar FileConverter-1.0-SNAPSHOT-jar-with-dependencies.jar
 ```
 
-Select a PDF. The app saves one JPG per page at 300 DPI in a ZIP next to the PDF.
-For example, `Report.zip` contains `Report-001.jpg`, `Report-002.jpg`, etc.
-Converting again creates `Report (1).zip` without overwriting the original.
+Choose a preset, then select a PDF. Both presets produce one JPG per page at 300 DPI.
+
+1. **Podkłady JPG** saves images directly in an existing folder next to the PDF's containing folder.
+   For example, `Project/PDF/Report.pdf` produces `Project/Podkłady JPG/Report-001.jpg`, etc.
+   If the folder is missing, conversion stops with an error. If any target files exist,
+   the app asks once before overwriting them. Declining cancels the entire conversion.
+2. **ZIP** saves a ZIP next to the PDF.
+   For example, `Report.zip` contains `Report-001.jpg`, `Report-002.jpg`, etc.
+   Converting again creates `Report (1).zip` without overwriting the original.
 
 #### Note that the app is still in development, but the main functionality is working well.
