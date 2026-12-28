@@ -26,7 +26,7 @@ public class MainView {
 
     public static void main(String[] args) {
         ConversionPreset[] options = ConversionPreset.values();
-        int choice = JOptionPane.showOptionDialog(null, "Choose a conversion preset",
+        int choice = JOptionPane.showOptionDialog(null, messageText("Choose a conversion preset"),
                 "PDF to JPG", JOptionPane.DEFAULT_OPTION, JOptionPane.QUESTION_MESSAGE,
                 null, options, options[0]);
         if (choice == JOptionPane.CLOSED_OPTION) {
@@ -62,12 +62,16 @@ public class MainView {
 
     private static boolean confirmOverwrite(Path directory, int count) {
         return JOptionPane.showConfirmDialog(null,
-                "Existing JPG files: " + count + "\nFolder: " + directory + "\nOverwrite these files?",
+                messageText("Existing JPG files: " + count + "\nFolder: " + directory + "\nOverwrite these files?"),
                 "Confirm overwrite", JOptionPane.YES_NO_OPTION, JOptionPane.WARNING_MESSAGE)
                 == JOptionPane.YES_OPTION;
     }
 
     private static void showMessage(String message, String title, int messageType) {
+        JOptionPane.showMessageDialog(null, messageText(message), title, messageType);
+    }
+
+    private static JTextArea messageText(String message) {
         JTextArea text = new JTextArea(message);
         text.setEditable(false);
         text.setOpaque(false);
@@ -81,6 +85,6 @@ public class MainView {
             text.setSize(maxWidth, Integer.MAX_VALUE);
             text.setPreferredSize(new Dimension(maxWidth, text.getPreferredSize().height));
         }
-        JOptionPane.showMessageDialog(null, text, title, messageType);
+        return text;
     }
 }
