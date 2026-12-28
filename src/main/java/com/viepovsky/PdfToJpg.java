@@ -5,86 +5,68 @@ import org.apache.pdfbox.rendering.PDFRenderer;
 
 import javax.imageio.ImageIO;
 import java.awt.image.BufferedImage;
-import java.io.*;
+import java.io.IOException;
+import java.nio.file.FileAlreadyExistsException;
 import java.nio.file.Files;
-import java.util.UUID;
+import java.nio.file.Path;
+import java.util.Locale;
 import java.util.zip.ZipEntry;
+import java.util.zip.ZipFile;
 import java.util.zip.ZipOutputStream;
 
 abstract class PdfToJpg {
 
-    private static File pdfToConvert;
+    record Result(Path zipPath, int pageCount) {}
 
-    private static PDDocument pdfDocument;
-
-    private static PDFRenderer pdfRenderer;
-
-    static void convert(String pathToPdf) {
+    static Result convert(Path pdfPath) throws IOException {
+        Path directory = pdfPath.toAbsolutePath().getParent();
+        String name = pdfPath.getFileName().toString().replaceFirst("(?i)\\.pdf$", "");
+        Path tempZip = Files.createTempFile(directory, ".pdf-to-jpg-", ".tmp");
         try {
-            initPdfFileDocumentAndRenderer(pathToPdf);
-
-            ZipOutputStream zipOutputStream = createZipOutputStream();
-
-            for (int page = 0; page < pdfDocument.getNumberOfPages(); page++) {
-                String jpgPath = createOutputPath(page);
-                convertPdfToImage(jpgPath, page);
-                putImageInZip(zipOutputStream, jpgPath);
+            int pageCount = createZip(pdfPath, tempZip, name);
+            try (ZipFile zip = new ZipFile(tempZip.toFile())) {
+                if (zip.size() != pageCount) {
+                    throw new IOException("Incomplete archive. Expected " + pageCount + " images.");
+                }
             }
-
-            zipOutputStream.closeEntry();
-            zipOutputStream.close();
-
-            pdfDocument.close();
-        } catch (IOException e) {
-            System.out.println("Could not convert PDF to JPG");
-            System.out.println(e.getMessage());
+            return new Result(saveZip(tempZip, name), pageCount);
+        } finally {
+            Files.deleteIfExists(tempZip);
         }
     }
 
-    private static void initPdfFileDocumentAndRenderer(String pathToPdf) throws IOException {
-        pdfToConvert = new File(pathToPdf);
-        pdfDocument = PDDocument.load(pdfToConvert);
-        pdfRenderer = new PDFRenderer(pdfDocument);
+    private static int createZip(Path pdfPath, Path tempZip, String name) throws IOException {
+        try (PDDocument pdfDocument = PDDocument.load(pdfPath.toFile());
+             ZipOutputStream zip = new ZipOutputStream(Files.newOutputStream(tempZip))) {
+            int pageCount = pdfDocument.getNumberOfPages();
+            if (pageCount == 0) {
+                throw new IOException("The PDF contains no pages.");
+            }
+
+            PDFRenderer pdfRenderer = new PDFRenderer(pdfDocument);
+            int digits = Math.max(3, Integer.toString(pageCount).length());
+            for (int page = 0; page < pageCount; page++) {
+                String jpgName = String.format(Locale.ROOT, "%s-%0" + digits + "d.jpg", name, page + 1);
+                BufferedImage jpgImage = pdfRenderer.renderImageWithDPI(page, 300);
+                zip.putNextEntry(new ZipEntry(jpgName));
+                if (!ImageIO.write(jpgImage, "jpg", zip)) {
+                    throw new IOException("Could not encode " + jpgName);
+                }
+                zip.closeEntry();
+            }
+            return pageCount;
+        }
     }
 
-    private static ZipOutputStream createZipOutputStream() throws FileNotFoundException {
-        String zipPath = createOutputPath();
-        FileOutputStream out = new FileOutputStream(zipPath);
-        return new ZipOutputStream(out);
-    }
-
-    private static String createOutputPath() {
-        String path = pdfToConvert.getParent();
-        String name = getPdfNameWithoutExtension();
-        String uuid = UUID.randomUUID().toString();
-
-        return path + "\\" + name + "-" + uuid + ".zip";
-    }
-
-    private static String createOutputPath(int page) {
-        String path = pdfToConvert.getParent();
-        String name = getPdfNameWithoutExtension();
-        String uuid = UUID.randomUUID().toString();
-
-        return String.format("%s\\%s-%d-%s.jpg", path, name, page, uuid);
-    }
-
-    private static String getPdfNameWithoutExtension() {
-        return pdfToConvert.getName()
-                .toLowerCase()
-                .replaceAll(".pdf", "");
-    }
-
-    private static void convertPdfToImage(String jpgPath, int page) throws IOException {
-        BufferedImage jpgImage = pdfRenderer.renderImageWithDPI(page, 300);
-        ImageIO.write(jpgImage, "jpg", new File(jpgPath));
-    }
-
-    private static void putImageInZip(ZipOutputStream zipOutputStream, String jpgPath) throws IOException {
-        File fileToZip = new File(jpgPath);
-        ZipEntry ze = new ZipEntry(fileToZip.getName());
-        zipOutputStream.putNextEntry(ze);
-        Files.copy(fileToZip.toPath(), zipOutputStream);
-        fileToZip.delete();
+    private static Path saveZip(Path tempZip, String name) throws IOException {
+        Path zipPath = tempZip.resolveSibling(name + ".zip");
+        int copy = 1;
+        while (true) {
+            try {
+                return Files.move(tempZip, zipPath);
+            } catch (FileAlreadyExistsException e) {
+                zipPath = tempZip.resolveSibling(name + " (" + copy++ + ").zip");
+            }
+        }
     }
 }
